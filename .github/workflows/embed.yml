@@ -1,0 +1,80 @@
+# Impronte CLIP, tag e punteggio estetico per l'archivio (vedi scripts/embed/embed.py).
+# 27 nov 2026: spostato dal repository privato del sito a questo repository pubblico, dove i minuti di Actions
+# non si pagano (nel privato erano finiti il 23 novembre e tutto si era fermato). Ora gira ogni notte.
+# Un job per fonte, in parallelo; ognuno si ferma da solo prima delle 6 ore e riparte da dove era
+# (lavora solo sulle righe senza impronta). Si avvia a mano; la domenica notte calcola le immagini nuove
+# arrivate dagli import. Netlify non c'entra: nulla viene pubblicato.
+name: Image embeddings
+
+on:
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: "Fonti separate da virgola (vuoto = tutte)"
+        required: false
+        default: ""
+      limit:
+        description: "Immagini al massimo per fonte (0 = tutte)"
+        required: false
+        default: "0"
+  schedule:
+    - cron: "17 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: embed
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sources: ${{ steps.p.outputs.sources }}
+    steps:
+      - id: p
+        run: |
+          IN="${{ github.event.inputs.sources }}"
+          # 17 novembre 2026: aggiunta "community" (immagini salvate dal web): con l'impronta la ricerca le trova per quello
+          # che mostrano ("lamp"), anche senza testo. 13 novembre 2026: aggiunte le fonti arrivate dopo il 10 (334.000 immagini senza impronta, 77% dell'archivio)
+          # 27 nov 2026: aggiunte tutte le fonti arrivate dopo il 17 (kp, fortc, tropc, slqc, blmc, lshc, waltc, praghc, montic,
+          # lacmac, nmsc, ottoc): mancavano dalla lista e circa 530.000 immagini erano senza impronta. Una fonte nuova va aggiunta qui.
+          ALL='["europeana","getty","si","metc","kp","smk","loc","rijks","mia","finna","fortc","nypl","docu","ethc","nga","aic","tropc","slqc","blmc","lshc","waltc","wellcome","praghc","beicc","montic","lacmac","egc","nasa","nmsc","ottoc","commons","cleveland","egizio","parismusees","met","community"]'
+          if [ -z "$IN" ]; then echo "sources=$ALL" >> "$GITHUB_OUTPUT";
+          else echo "sources=$(echo "$IN" | tr -d ' ' | awk -F, '{printf "["; for(i=1;i<=NF;i++){printf "%s\"%s\"", (i>1?",":""), $i}; printf "]"}')" >> "$GITHUB_OUTPUT"; fi
+
+  embed:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      # 2 alla volta: ogni scrittura aggiorna anche l'indice HNSW, e 4–6 job insieme si bloccavano a vicenda
+      max-parallel: 2
+      matrix:
+        source: ${{ fromJson(needs.plan.outputs.sources) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: scripts/embed/requirements.txt
+      - name: Install (CPU only)
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          pip install "open_clip_torch>=2.24" "pillow>=10.3" requests numpy
+      - name: Cache the model weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: openclip-vit-b-16-datacomp
+      - name: Embed ${{ matrix.source }}
+        env:
+          SUPABASE_URL: https://ifpbuhjfbhomblyeezcu.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SINTESY_SOURCE: ${{ matrix.source }}
+          SINTESY_EMBED_LIMIT: ${{ github.event.inputs.limit || '0' }}
+        run: python -u scripts/embed/embed.py

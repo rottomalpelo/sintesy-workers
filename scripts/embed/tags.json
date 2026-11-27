@@ -1,0 +1,31 @@
+{
+  "_note": "Tag zero-shot per il generatore di moodboard (10 novembre 2026). Per ogni gruppo si salvano i 3 più vicini con il punteggio. I gruppi sono in inglese perché CLIP è addestrato in inglese; nel sito si mostrano così.",
+  "subject": [
+    "a portrait of a person", "a group of people", "a landscape", "a seascape or coast", "a city street or square",
+    "a building or architecture", "an interior room", "a still life", "flowers or plants", "an animal",
+    "an ancient object or artifact", "a sculpture or statue", "abstract shapes or marks", "a pattern or textile",
+    "a map or diagram", "text or a document", "a vehicle or machine", "a body of water", "mountains", "the sky or clouds",
+    "a figure in motion", "a religious or mythological scene", "a domestic scene", "a work scene or craft", "a nude figure",
+    "a hand or detail of a body", "a window or doorway", "a tree", "a road or path", "a ruin"
+  ],
+  "mood": [
+    "quiet and still", "dramatic and tense", "melancholic", "serene and luminous", "dark and mysterious",
+    "playful and light", "solemn and monumental", "intimate", "austere and minimal", "lush and ornate",
+    "eerie or uncanny", "nostalgic", "violent or chaotic", "tender", "cold and distant", "warm and inviting"
+  ],
+  "medium": [
+    "a black and white photograph", "a color photograph", "an oil painting", "a watercolor", "a drawing in pencil or ink",
+    "an etching or engraving", "a woodcut or linocut", "a lithograph or poster", "a photograph of a sculpture",
+    "a photograph of an object on a plain background", "a manuscript or illuminated page", "a mosaic or fresco",
+    "a textile or tapestry", "ceramics or glass", "a collage or mixed media", "a film still"
+  ],
+  "light": [
+    "soft diffused light", "hard light with deep shadows", "backlit or silhouette", "night with artificial light",
+    "golden warm light", "cold blue light", "flat even light", "chiaroscuro with a single light source", "foggy or hazy", "overexposed and bright"
+  ],
+  "composition": [
+    "a centered symmetrical composition", "a close-up filling the frame", "a wide view with a small figure",
+    "a strong diagonal", "a flat frontal view", "a lot of empty space", "a dense crowded composition",
+    "a repeated grid or pattern", "a view from above", "a view from below", "a frame within the frame", "a fragment or cropped detail"
+  ]
+}

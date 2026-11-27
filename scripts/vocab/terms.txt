@@ -1,0 +1,578 @@
+# Vocabolario visivo di Sintesy (13 novembre 2026): parole e frasi che un designer cerca per come appare
+# un'immagine, non per cosa dice la scheda. Una per riga; le righe con # sono commenti.
+# Si aggiungono da sole anche le parole frequenti dell'archivio e quelle cercate senza risultati.
+# materials and surfaces
+brass
+gold
+copper
+bronze
+silver
+chrome
+steel
+brushed metal
+polished metal
+rusted metal
+cast iron
+aluminium
+wood
+oak
+walnut
+plywood
+cork
+bamboo
+rattan
+wicker
+stone
+marble
+travertine
+granite
+terrazzo
+slate
+limestone
+sandstone
+concrete
+raw concrete
+brick
+plaster
+stucco
+clay
+terracotta
+ceramic
+porcelain
+glazed ceramic
+glass
+frosted glass
+stained glass
+mirror
+crystal
+resin
+acrylic
+plastic
+rubber
+foam
+latex
+leather
+suede
+fur
+feathers
+wool
+felt
+linen
+cotton
+silk
+velvet
+satin
+denim
+lace
+tweed
+knit
+embroidery
+tapestry
+paper
+cardboard
+tissue paper
+parchment
+newsprint
+wax
+soap
+ice
+snow
+water
+fog
+smoke
+fire
+sand
+earth
+mud
+moss
+grass
+leaves
+flowers
+petals
+bark
+roots
+shells
+pearls
+coral
+bone
+skin
+hair
+textile
+fabric
+upholstery
+tiles
+mosaic
+wallpaper
+carpet
+rug
+# surface qualities
+matte
+glossy
+shiny
+reflective
+iridescent
+metallic
+translucent
+transparent
+opaque
+frosted
+smooth
+rough
+textured
+grainy
+porous
+cracked
+weathered
+worn
+patina
+rusty
+crumpled
+folded
+pleated
+draped
+wrinkled
+soft
+hard
+fluffy
+hairy
+spiky
+wet
+dry
+sticky
+liquid
+melting
+dusty
+# light
+backlit
+silhouette
+golden hour
+blue hour
+twilight
+dusk
+dawn
+night
+moonlight
+candlelight
+neon
+fluorescent light
+spotlight
+hard light
+soft light
+diffused light
+harsh shadows
+long shadows
+dappled light
+chiaroscuro
+low key
+high key
+overexposed
+underexposed
+glow
+lens flare
+reflections
+haze
+mist
+# colour and tone
+monochrome
+black and white
+sepia
+duotone
+pastel
+muted colours
+earth tones
+neon colours
+saturated
+desaturated
+warm tones
+cool tones
+red
+orange
+yellow
+green
+blue
+purple
+pink
+brown
+beige
+cream
+white
+black
+grey
+gold leaf
+rainbow
+gradient
+colour blocking
+# composition
+minimal
+minimalist
+maximalist
+symmetry
+symmetrical
+asymmetrical
+centered
+negative space
+close-up
+macro
+detail
+extreme close-up
+wide shot
+aerial view
+bird's eye view
+top view
+flat lay
+overhead
+low angle
+high angle
+profile
+portrait
+self-portrait
+full body
+hands
+eyes
+face
+back view
+crowd
+empty
+isolated
+repetition
+pattern
+grid
+stripes
+dots
+checkerboard
+spiral
+circles
+curves
+lines
+diagonal
+geometric
+organic shapes
+abstract
+blur
+motion blur
+double exposure
+collage
+cut-out
+layered
+framed
+frame within a frame
+cropped
+fragment
+shadow play
+still life
+landscape
+cityscape
+seascape
+interior
+exterior
+architecture
+facade
+staircase
+stairs
+corridor
+doorway
+window
+arch
+column
+dome
+ceiling
+floor
+roof
+bridge
+tower
+ruins
+# architecture and design styles
+brutalist
+brutalist interior
+brutalist architecture
+modernist
+modernism
+bauhaus
+art deco
+art nouveau
+mid-century modern
+postmodern
+memphis design
+scandinavian design
+japanese design
+wabi-sabi
+industrial
+rustic
+baroque
+rococo
+gothic
+neoclassical
+renaissance
+victorian
+futuristic
+retro
+vintage
+antique
+space age
+streamline moderne
+constructivism
+de stijl
+swiss style
+international style
+vernacular architecture
+mediterranean
+moorish
+islamic pattern
+ornament
+ornamental
+decorative
+geometric pattern
+floral pattern
+botanical
+# art and media
+painting
+oil painting
+watercolour
+gouache
+fresco
+drawing
+sketch
+charcoal
+pencil drawing
+ink drawing
+etching
+engraving
+woodcut
+lithograph
+screen print
+poster
+typography
+lettering
+calligraphy
+map
+diagram
+technical drawing
+blueprint
+plan
+section drawing
+illustration
+scientific illustration
+botanical illustration
+anatomical drawing
+photograph
+daguerreotype
+cyanotype
+glass plate
+polaroid
+film photography
+documentary photography
+fashion photography
+street photography
+studio photography
+product photography
+sculpture
+relief
+bust
+statue
+installation
+textile art
+ceramics
+jewellery
+furniture
+chair
+table
+lamp
+vase
+bottle
+bowl
+cup
+mirror frame
+clock
+book
+manuscript
+letter
+stamp
+coin
+medal
+mask
+costume
+dress
+hat
+shoes
+gloves
+uniform
+armour
+weapon
+tool
+machine
+engine
+car
+train
+ship
+boat
+bicycle
+aeroplane
+rocket
+satellite
+planet
+moon
+sun
+stars
+galaxy
+# nature and places
+sea
+ocean
+waves
+beach
+coast
+cliff
+river
+lake
+waterfall
+mountain
+desert
+dunes
+forest
+jungle
+garden
+park
+field
+meadow
+tree
+trees
+palm tree
+cactus
+flower
+rose
+tulip
+lily
+orchid
+fruit
+lemon
+apple
+vegetables
+bread
+food
+animal
+horse
+dog
+cat
+bird
+birds
+fish
+insect
+butterfly
+snake
+lion
+elephant
+cow
+city
+street
+square
+market
+village
+house
+garden house
+greenhouse
+factory
+warehouse
+office
+museum
+library
+church
+temple
+mosque
+cathedral
+palace
+castle
+theatre
+cinema
+shop
+shop window
+kitchen
+bedroom
+bathroom
+living room
+studio
+workshop
+pool
+swimming pool
+road
+railway
+station
+airport
+harbour
+lighthouse
+# people and moods
+people
+woman
+man
+child
+children
+couple
+family
+dancer
+dance
+musician
+worker
+workers
+sport
+swimming
+running
+sleeping
+reading
+eating
+working
+playing
+celebration
+festival
+parade
+protest
+war
+ceremony
+wedding
+funeral
+religion
+ritual
+melancholy
+nostalgic
+lonely
+calm
+serene
+quiet
+silent
+peaceful
+dreamy
+surreal
+mysterious
+eerie
+dark
+moody
+gloomy
+dramatic
+romantic
+sensual
+intimate
+joyful
+playful
+whimsical
+cheerful
+energetic
+chaotic
+tense
+eerie emptiness
+cold
+warm
+cozy
+elegant
+luxurious
+austere
+raw
+delicate
+fragile
+heavy
+light and airy
+vast
+monumental
+tiny
+hidden
+decay
+abandoned
+time passing
+memory
+dream

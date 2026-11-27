@@ -1,0 +1,6 @@
+torch
+torchvision
+open_clip_torch>=2.24
+pillow>=10.3
+requests
+numpy

@@ -1,0 +1,45 @@
+# Animazioni in loop per le immagini salvate dal web (claude/video-loop.md).
+# Ogni 2 ore (27 nov 2026: in questo repository pubblico i minuti non si pagano): se ci sono salvataggi video con un file diretto e senza animazione, li scarica e li aggancia
+# (scripts/loops/loops.py). Il primo passo guarda solo se c'è lavoro: senza, il giro finisce in pochi secondi.
+name: Web loops
+
+on:
+  schedule:
+    - cron: "41 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Salvataggi al massimo in questo giro"
+        default: "40"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-loops
+  cancel-in-progress: false
+
+jobs:
+  loops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: https://ifpbuhjfbhomblyeezcu.supabase.co
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+    steps:
+      - name: Anything to do?
+        id: check
+        run: |
+          n=$(curl -s -H "apikey: $SUPABASE_SECRET_KEY" -H "Authorization: Bearer $SUPABASE_SECRET_KEY" \
+            "$SUPABASE_URL/rest/v1/images?origin=eq.community&kind=eq.video&loop_path=is.null&loop_note=is.null&select=id&limit=1" \
+            | grep -c '"id"' || true)
+          echo "todo=$n" >> "$GITHUB_OUTPUT"
+          echo "video saves waiting: $n"
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.todo != '0'
+      - name: ffmpeg
+        if: steps.check.outputs.todo != '0'
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - name: Attach loops
+        if: steps.check.outputs.todo != '0'
+        run: python3 -u scripts/loops/loops.py --limit "${{ github.event.inputs.limit || '40' }}"
