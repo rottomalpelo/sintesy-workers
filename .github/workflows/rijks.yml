@@ -1,0 +1,38 @@
+# Autori e descrizioni del Rijksmuseum (scripts/rijks/enrich.py). Una tantum, a mano: completa solo i dati mancanti.
+# Netlify non c'entra: nulla viene pubblicato. Le schede del sito si aggiornano alla prossima pubblicazione.
+name: Rijksmuseum enrich
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Schede al massimo (0 = tutte)"
+        default: "0"
+      dry:
+        description: "1 = solo conta, non scrive"
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rijks
+  cancel-in-progress: false
+
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: Enrich
+        env:
+          SUPABASE_URL: https://ifpbuhjfbhomblyeezcu.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          LIMIT: ${{ inputs.limit }}
+          DRY: ${{ inputs.dry }}
+        run: python scripts/rijks/enrich.py
