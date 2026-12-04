@@ -1,6 +1,7 @@
 """Animazioni in loop per le immagini salvate dal web (claude/video-loop.md, 17 novembre 2026).
 
-Per ogni salvataggio `kind = 'video'` con un file diretto (oggi quasi sempre cdn.cosmos.so/<id>.mp4) e senza animazione:
+Per ogni salvataggio `kind = 'video'` con un file diretto (cdn.cosmos.so/<id>.mp4) o uno streaming Mux di Cosmos
+(stream.mux.com/<codice>.m3u8, estensione 1.2.0) e senza animazione:
   1. scarica il file (al massimo 8 MB, il limite dello spazio clips);
   2. controlla con ffprobe che sia davvero un video, ≤ 15 s, con il lato lungo ≥ 480 px (sotto si vedrebbe sgranato);
   3. lo riscrive SENZA ricomprimerlo (-c copy): toglie solo l'audio e sposta l'indice all'inizio per la riproduzione
@@ -19,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -90,6 +92,49 @@ def download(src: str, dest: str) -> str:
         raise Later(f"http {e.code}")
     except (urllib.error.URLError, TimeoutError) as e:
         raise Later(str(e)[:80])
+
+
+MUX = re.compile(r"^https://stream\.mux\.com/([A-Za-z0-9]{20,})\.m3u8")
+MUX_BASE = os.environ.get("LOOPS_MUX_BASE", "https://stream.mux.com")  # solo per le prove locali
+
+
+def fetch_mux(src: str, dest: str, work: str) -> None:
+    """Video di Cosmos ospitati su Mux (estensione 1.2.0, 4 dicembre 2026). L'estensione salva lo streaming
+    stream.mux.com/<codice>.m3u8. Prima si prova il file mp4 intero che Mux prepara per molti video (high.mp4, la
+    versione migliore); se non c'è, si ricompone lo streaming nella versione più grande in un mp4, senza ricomprimere
+    (-c copy): la qualità resta quella di Mux."""
+    pid = MUX.match(src).group(1)
+    try:
+        download(f"{MUX_BASE}/{pid}/high.mp4", dest)
+        return
+    except Skip as s:
+        if str(s) == "too_big":
+            raise
+        log("   no static mp4, using the stream")
+    try:
+        req = urllib.request.Request(f"{MUX_BASE}/{pid}.m3u8", headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            master = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        if 400 <= e.code < 500:
+            raise Skip(f"unreachable_{e.code}")
+        raise Later(f"http {e.code}")
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise Later(str(e)[:80])
+    best, best_px, lines = None, -1, master.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("#EXT-X-STREAM-INF") and i + 1 < len(lines):
+            m = re.search(r"RESOLUTION=(\d+)x(\d+)", line)
+            px = int(m.group(1)) * int(m.group(2)) if m else 0
+            if px > best_px:
+                best, best_px = urllib.parse.urljoin(f"{MUX_BASE}/{pid}.m3u8", lines[i + 1].strip()), px
+    if not best:
+        raise Skip("not_video")
+    out = os.path.join(work, "stream.mp4")
+    ffmpeg("-user_agent", UA, "-i", best, "-map", "0:v:0", "-c", "copy", "-an", "-fs", str(MAX_BYTES + 1), "-movflags", "+faststart", out)
+    if os.path.getsize(out) >= MAX_BYTES:  # -fs taglia il file al limite: arrivarci vuol dire che era più lungo
+        raise Skip("too_big")
+    os.replace(out, dest)
 
 
 def probe(path: str) -> dict:
@@ -218,7 +263,10 @@ def run(limit: int, dry: bool) -> int:
             if not src.startswith(("http://", "https://")) or src.startswith(PUBLIC):
                 raise Skip("not_direct")  # salvato solo come copertina (video a pezzi, blob:)
             raw = os.path.join(work, "source")
-            download(src, raw)
+            if MUX.match(src):
+                fetch_mux(src, raw, work)
+            else:
+                download(src, raw)
             meta = probe(raw)
             files = prepare(raw, meta, work)
             log(f"   {meta['container']} {meta['w']}x{meta['h']} {meta['seconds']}s, {os.path.getsize(files['loop']) // 1024} KB")
@@ -256,7 +304,19 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=40)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--try", dest="try_url", help="prova un solo indirizzo (file o streaming Mux) senza toccare il database")
     a = ap.parse_args()
+    if a.try_url:
+        w = tempfile.mkdtemp(prefix="loop-try-")
+        raw = os.path.join(w, "source")
+        try:
+            fetch_mux(a.try_url, raw, w) if MUX.match(a.try_url) else download(a.try_url, raw)
+            m = probe(raw)
+            f = prepare(raw, m, w)
+            log(f"OK {m['container']} {m['w']}x{m['h']} {m['seconds']}s, loop {os.path.getsize(f['loop']) // 1024} KB")
+        except Skip as s:
+            log("skip:", s)
+        sys.exit(0)
     if not URL or not KEY:
         sys.exit("SUPABASE_URL and SUPABASE_SECRET_KEY are required")
     for tool in ("ffmpeg", "ffprobe"):
