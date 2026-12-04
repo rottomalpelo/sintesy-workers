@@ -58,44 +58,27 @@ def rest(params: dict, timeout=120):
 
 
 # ---- campione e distrattori ----------------------------------------------------------------------------
-def sample_rows() -> list[dict]:
-    rows = []
-    per = max(1, N_SAMPLE // len(SOURCES) + 4)
-    for src in SOURCES:
-        got = rest({"select": "id,source,image_url,embedding", "source": f"eq.{src}", "embedding": "not.is.null",
-                    "status": "neq.hidden", "origin": "eq.archive", "order": "id", "limit": str(per * 6),
-                    "id": f"gt.{src}{rnd.choice('0123456789abcdef')}"}, timeout=60)
-        rnd.shuffle(got)
-        rows += got[:per]
-        log(f"sample {src}: {len(got[:per])}")
-    rnd.shuffle(rows)
-    return rows[: N_SAMPLE]
-
-
-def distractors(exclude: set) -> tuple[list[str], np.ndarray]:
-    ids, vs = [], []
+def pages() -> list[dict]:
+    """Pagine di impronte da punti diversi dell'archivio (fonti diverse). Da qui escono sia il campione sia i distrattori:
+    le richieste filtrate per fonte andavano in timeout (prova del 4 dicembre)."""
+    out = []
     starts = [f"{s}{rnd.randint(0, 9)}" for s in SOURCES] + [f"{s}-{rnd.randint(1, 9)}" for s in ("commons", "si", "europeana")]
     per = max(1000, N_DISTRACT // len(starts))
     for st in starts:
         after = st
         n = 0
         while n < per:
-            got = rest({"select": "id,embedding", "embedding": "not.is.null", "origin": "eq.archive", "order": "id",
-                        "id": f"gt.{after}", "limit": "1000"})
+            got = rest({"select": "id,source,image_url,status,embedding", "embedding": "not.is.null", "origin": "eq.archive",
+                        "order": "id", "id": f"gt.{after}", "limit": "1000"})
             if not got:
                 break
-            for g in got:
-                if g["id"] not in exclude:
-                    ids.append(g["id"])
-                    vs.append(vec(g["embedding"]))
+            out += got
             n += len(got)
             after = got[-1]["id"]
-        log(f"distractors from {st}: {n}")
-        if len(ids) >= N_DISTRACT:
+        log(f"embeddings from {st}: {n}")
+        if len(out) >= N_DISTRACT + N_SAMPLE:
             break
-    m = np.stack(vs).astype(np.float32)
-    m /= np.linalg.norm(m, axis=1, keepdims=True)
-    return ids, m
+    return out
 
 
 # ---- miniature (stesse regole di embed.py) ---------------------------------------------------------------
@@ -167,14 +150,21 @@ def pct(a, q):
 
 def main():
     sess = ort.InferenceSession(MODEL, providers=["CPUExecutionProvider"])
-    rows = sample_rows()
-    log(f"sample {len(rows)}")
+    allrows = pages()
+    ok = [r for r in allrows if r.get("image_url") and r.get("status") not in ("hidden", "removed") and r.get("source") not in ("aic", "commons", "si")]
+    rnd.shuffle(ok)
+    rows = ok[: N_SAMPLE]
+    log(f"sample {len(rows)} of {len(allrows)}")
     with ThreadPoolExecutor(8) as ex:
         fetched = [(r, im) for r, im in ex.map(fetch, rows) if im is not None]
     log(f"downloaded {len(fetched)}")
     own = np.stack([vec(r["embedding"]) for r, _ in fetched]).astype(np.float32)
     own /= np.linalg.norm(own, axis=1, keepdims=True)
-    d_ids, dist = distractors({r["id"] for r, _ in fetched})
+    taken = {r["id"] for r in rows}
+    drows = [r for r in allrows if r["id"] not in taken]
+    d_ids = [r["id"] for r in drows]
+    dist = np.stack([vec(r["embedding"]) for r in drows]).astype(np.float32)
+    dist /= np.linalg.norm(dist, axis=1, keepdims=True)
     log(f"distractors {len(d_ids)}")
     bank = np.concatenate([own, dist])  # indice i in [0, len(fetched)) = scheda giusta
 
@@ -194,10 +184,14 @@ def main():
             s2[i] = -1
             other = float(s2.max())
             rank = int((s > mine).sum()) + 1
-            e = res.setdefault(name, {"own": [], "best_other": [], "rank": []})
+            top = np.sort(s)[-2:]  # immagine presente: primo e secondo risultato
+            o2 = np.sort(s2)[-2:]  # immagine assente (la sua scheda tolta): primo e secondo dei restanti
+            e = res.setdefault(name, {"own": [], "best_other": [], "rank": [], "present": [], "absent": []})
             e["own"].append(mine)
             e["best_other"].append(other)
             e["rank"].append(rank)
+            e["present"].append((float(top[1]), float(top[1] - top[0]), rank == 1))
+            e["absent"].append((float(o2[1]), float(o2[1] - o2[0])))
         if i % 50 == 0:
             log(f"{i}/{len(fetched)}")
 
@@ -215,6 +209,25 @@ def main():
     report["found_it_threshold"] = edge
     for name, e in res.items():
         report["variants"][name]["above_threshold"] = round(float((np.array(e["own"]) > edge).mean()), 3)
+    # Regola di "Found it": primo risultato con somiglianza >= T e distacco dal secondo >= G. Si cercano T e G che
+    # trovano più immagini presenti (giuste al primo posto) tenendo i falsi "Found it" sulle assenti sotto l'1%,
+    # su tutte le varianti insieme (le foto vere degli utenti saranno un misto).
+    P = [(c, g, ok) for e in res.values() for (c, g, ok) in e["present"]]
+    A = [(c, g) for e in res.values() for (c, g) in e["absent"]]
+    best = None
+    for T in np.arange(0.70, 0.99, 0.005):
+        for G in np.arange(0.0, 0.12, 0.0025):
+            fp = sum(1 for c, g in A if c >= T and g >= G) / len(A)
+            if fp > 0.01:
+                continue
+            hit = sum(1 for c, g, ok in P if ok and c >= T and g >= G) / len(P)
+            wrong = sum(1 for c, g, ok in P if not ok and c >= T and g >= G) / len(P)
+            if best is None or hit > best["found"]:
+                best = {"T": round(float(T), 3), "G": round(float(G), 4), "found": round(hit, 3), "false_on_absent": round(fp, 4), "wrong_on_present": round(wrong, 4)}
+    report["rule"] = best
+    if best:
+        for name, e in res.items():
+            report["variants"][name]["found_with_rule"] = round(sum(1 for c, g, ok in e["present"] if ok and c >= best["T"] and g >= best["G"]) / len(e["present"]), 3)
     os.makedirs("dist", exist_ok=True)
     json.dump(report, open("dist/check-real.json", "w"), indent=2)
     print(json.dumps(report, indent=2))
@@ -223,9 +236,10 @@ def main():
         with open(summary, "a") as f:
             f.write(f"### Image search check: {len(fetched)} archive images, {len(d_ids)} distractors\n\n")
             f.write(f"Found-it threshold (p99 of nearest other image): **{edge}**\n\n")
-            f.write("| variant | own cos p5 | own cos median | nearest other p50 | p99 | top-1 | top-10 | above threshold |\n|---|---|---|---|---|---|---|---|\n")
+            f.write(f"Rule (top-1 cos >= T and gap to #2 >= G, false Found-it on absent images <= 1%): **{report.get('rule')}**\n\n")
+            f.write("| variant | own cos p5 | own cos median | nearest other p50 | p99 | top-1 | top-10 | above threshold | found with rule |\n|---|---|---|---|---|---|---|---|---|\n")
             for name, v in report["variants"].items():
-                f.write(f"| {name} | {v['own_cos_p5']} | {v['own_cos_median']} | {v['best_other_p50']} | {v['best_other_p99']} | {v['top1']} | {v['top10']} | {v['above_threshold']} |\n")
+                f.write(f"| {name} | {v['own_cos_p5']} | {v['own_cos_median']} | {v['best_other_p50']} | {v['best_other_p99']} | {v['top1']} | {v['top10']} | {v['above_threshold']} | {v.get('found_with_rule')} |\n")
 
 
 if __name__ == "__main__":
