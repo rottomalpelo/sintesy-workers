@@ -11,6 +11,9 @@ on:
       limit:
         description: "Salvataggi al massimo in questo giro"
         default: "40"
+      try_url:
+        description: "Prova (facoltativa): un indirizzo video o stream.mux.com/....m3u8, senza toccare il database"
+        default: ""
 
 permissions:
   contents: read
@@ -29,7 +32,10 @@ jobs:
     steps:
       - name: Anything to do?
         id: check
+        env:
+          TRY_URL: ${{ github.event.inputs.try_url }}
         run: |
+          if [ -n "$TRY_URL" ]; then echo "todo=try" >> "$GITHUB_OUTPUT"; exit 0; fi
           n=$(curl -s -H "apikey: $SUPABASE_SECRET_KEY" -H "Authorization: Bearer $SUPABASE_SECRET_KEY" \
             "$SUPABASE_URL/rest/v1/images?origin=eq.community&kind=eq.video&loop_path=is.null&loop_note=is.null&select=id&limit=1" \
             | grep -c '"id"' || true)
@@ -40,6 +46,11 @@ jobs:
       - name: ffmpeg
         if: steps.check.outputs.todo != '0'
         run: command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - name: Try one address
+        if: steps.check.outputs.todo == 'try'
+        env:
+          TRY_URL: ${{ github.event.inputs.try_url }}
+        run: python3 -u scripts/loops/loops.py --try "$TRY_URL"
       - name: Attach loops
-        if: steps.check.outputs.todo != '0'
+        if: steps.check.outputs.todo != '0' && steps.check.outputs.todo != 'try'
         run: python3 -u scripts/loops/loops.py --limit "${{ github.event.inputs.limit || '40' }}"
