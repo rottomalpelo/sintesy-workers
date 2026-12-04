@@ -35,12 +35,14 @@ net = Visual(model).eval()
 dummy = torch.randn(1, 3, 224, 224)
 full = "dist/clip-image-fp32.onnx"
 torch.onnx.export(net, dummy, full, input_names=["pixels"], output_names=["embedding"],
-                  dynamic_axes={"pixels": {0: "n"}, "embedding": {0: "n"}}, opset_version=17, do_constant_folding=True)
+                  dynamic_axes={"pixels": {0: "n"}, "embedding": {0: "n"}}, opset_version=17, do_constant_folding=True,
+                  dynamo=False)  # esportatore classico: un file solo, con i pesi dentro
 
 from onnxruntime.quantization import QuantType, quantize_dynamic  # noqa: E402
 
 small = "dist/clip-image-int8.onnx"
-quantize_dynamic(full, small, weight_type=QuantType.QInt8)
+# solo le moltiplicazioni di matrici, per canale: la quantizzazione di tutto (prova del 4 dic) scendeva a 0,957
+quantize_dynamic(full, small, weight_type=QuantType.QInt8, per_channel=True, op_types_to_quantize=["MatMul"])
 
 # parità: immagini sintetiche diverse (gradienti, rumore, forme) passate dallo stesso preprocess
 import onnxruntime as ort  # noqa: E402
