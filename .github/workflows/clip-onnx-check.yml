@@ -1,0 +1,44 @@
+# Prova della ricerca per immagine su immagini vere dell'archivio (4 dic 2026, scripts/onnx/check_real.py):
+# parità con le impronte del database, foto ritagliate/ricompresse/screenshot, soglia di "Found it".
+# Solo a mano. Non scrive nel database.
+name: CLIP image search check
+
+on:
+  workflow_dispatch:
+    inputs:
+      sample:
+        description: "Immagini d'archivio da provare"
+        default: "400"
+      distractors:
+        description: "Impronte dell'archivio usate come distrattori"
+        default: "30000"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SUPABASE_URL: https://ifpbuhjfbhomblyeezcu.supabase.co
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      CHECK_SAMPLE: ${{ github.event.inputs.sample || '400' }}
+      CHECK_DISTRACTORS: ${{ github.event.inputs.distractors || '30000' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install onnxruntime numpy pillow requests
+      - name: Model (release clip-onnx-v1)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mkdir -p dist && gh release download clip-onnx-v1 -p clip-image.onnx -D dist
+      - name: Check on real archive images
+        run: python -u scripts/onnx/check_real.py dist/clip-image.onnx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: check-real
+          path: dist/check-real.json
