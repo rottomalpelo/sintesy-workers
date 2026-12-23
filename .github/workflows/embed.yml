@@ -33,19 +33,28 @@ jobs:
     outputs:
       sources: ${{ steps.p.outputs.sources }}
     steps:
+      # Le fonti si leggono dal database (quelle con immagini in coda): una fonte nuova entra da sola.
+      # finna è esclusa: dal 12 dic rifiuta (403) le richieste da GitHub. Si può ancora avviare a mano.
       - id: p
+        env:
+          IN: ${{ github.event.inputs.sources }}
+          SUPABASE_URL: https://ifpbuhjfbhomblyeezcu.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
-          IN="${{ github.event.inputs.sources }}"
-          # 17 novembre 2026: aggiunta "community" (immagini salvate dal web): con l'impronta la ricerca le trova per quello
-          # che mostrano ("lamp"), anche senza testo. 13 novembre 2026: aggiunte le fonti arrivate dopo il 10 (334.000 immagini senza impronta, 77% dell'archivio)
-          # 27 nov 2026: aggiunte tutte le fonti arrivate dopo il 17 (kp, fortc, tropc, slqc, blmc, lshc, waltc, praghc, montic,
-          # lacmac, nmsc, ottoc): mancavano dalla lista e circa 530.000 immagini erano senza impronta. Una fonte nuova va aggiunta qui.
-          ALL='["europeana","getty","si","metc","kp","smk","loc","rijks","mia","finna","fortc","nypl","docu","ethc","nga","aic","tropc","slqc","blmc","lshc","waltc","wellcome","praghc","beicc","montic","lacmac","egc","nasa","nmsc","ottoc","commons","cleveland","egizio","parismusees","met","community"]'
-          if [ -z "$IN" ]; then echo "sources=$ALL" >> "$GITHUB_OUTPUT";
-          else echo "sources=$(echo "$IN" | tr -d ' ' | awk -F, '{printf "["; for(i=1;i<=NF;i++){printf "%s\"%s\"", (i>1?",":""), $i}; printf "]"}')" >> "$GITHUB_OUTPUT"; fi
+          set -euo pipefail
+          if [ -n "$IN" ]; then
+            list=$(jq -cn --arg s "$IN" '$s | gsub(" "; "") | split(",")')
+          else
+            list=$(curl -sf --retry 3 --max-time 60 -X POST "$SUPABASE_URL/rest/v1/rpc/pending_embed_sources" \
+              -H "apikey: $SUPABASE_SECRET_KEY" -H "Authorization: Bearer $SUPABASE_SECRET_KEY" \
+              -H "Content-Type: application/json" -d '{}' | jq -c '. - ["finna"]')
+          fi
+          echo "sources=$list" >> "$GITHUB_OUTPUT"
+          echo "$list"
 
   embed:
     needs: plan
+    if: needs.plan.outputs.sources != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:

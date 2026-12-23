@@ -15,6 +15,7 @@ import io
 import json
 import os
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -40,16 +41,21 @@ PAGE = 400
 BATCH = 48
 THUMB = 336  # lato massimo scaricato: CLIP lavora a 224, il resto è spreco di banda
 TEMP = 50.0  # temperatura del punteggio estetico (filtro v3)
-# Commons risponde 429 a chi chiede in fretta: pochi fili e una pausa.
 # AIC chiede esplicitamente un'immagine alla volta, con ~1 s di pausa, alla misura 843 (l'unica in cache):
 # a 12 fili e a 336 px ha risposto 403 a tutte le 12.000 richieste del 10 novembre.
 THREADS = {"commons": 3, "aic": 1}.get(SOURCE, 12)
-PAUSE = {"commons": 0.35, "aic": 1.0}.get(SOURCE, 0.0)
+PAUSE = {"aic": 1.0}.get(SOURCE, 0.0)
+# Secondi minimi tra due richieste allo stesso server, qualunque sia la fonte (metc, commons, docu… stanno su Wikimedia).
+# loc.gov dichiara 150 immagini al minuto e blocca per un'ora chi le supera: qui 120. Wikimedia: circa 85 al minuto
+# per job, con 2 job in parallelo restiamo sotto 200.
+HOST_GAP = {"tile.loc.gov": 0.5, "upload.wikimedia.org": 0.7, "thumb.wikimedia.org": 0.7}
 if SOURCE == "aic":
     UA = {**UA, "AIC-User-Agent": UA["User-Agent"]}
 # Interruttore: se una pagina intera fallisce con lo stesso errore (blocco, 403, 429), il job si ferma
 # invece di segnare migliaia di immagini come fallite.
 TRIP = 40
+# Attesa massima accettata da un 429: oltre, l'immagine resta in coda per il giro successivo.
+MAX_WAIT = 120
 
 TAGS = json.loads((HERE / "tags.json").read_text())
 AES = json.loads((HERE / "aesthetic.json").read_text())
@@ -108,6 +114,7 @@ def write(rows: list[dict]):
 
 # ---- miniature piccole direttamente dagli archivi (stesse regole di lib/img.ts) -------------------------
 import re
+from urllib.parse import urlsplit
 
 
 def small(src: str) -> str:
@@ -125,21 +132,45 @@ def small(src: str) -> str:
         return f"{m.group(1)}/full/843,/0/default.jpg"  # misura in cache di AIC; le altre vengono rifiutate
     m = re.match(r"^https://(?:thumb|upload)\.wikimedia\.org/wikipedia/commons/thumb/(.+)/\d+px-([^?]+)", src)
     if m:
-        return f"https://upload.wikimedia.org/wikipedia/commons/thumb/{m.group(1)}/{THUMB}px-{m.group(2)}"
+        return f"https://upload.wikimedia.org/wikipedia/commons/thumb/{m.group(1)}/330px-{m.group(2)}"  # 330 è una misura standard di Wikimedia; le altre vengono limitate
     return src
 
 
+_slot: dict[str, float] = {}
+_lock = threading.Lock()
+
+
+def wait_turn(url: str):
+    """Distanzia le richieste allo stesso server, anche tra fili diversi."""
+    host = urlsplit(url).netloc
+    gap = HOST_GAP.get(host)
+    if not gap:
+        return
+    with _lock:
+        at = max(time.monotonic(), _slot.get(host, 0.0))
+        _slot[host] = at + gap
+    time.sleep(max(0.0, at - time.monotonic()))
+
+
 def fetch(row: dict):
+    """(riga, immagine, errore). Errore "429" = troppe richieste: non è un fallimento, si riprova un altro giorno."""
     if PAUSE:
         time.sleep(PAUSE)
     url = small(row["image_url"])
     # i file degli autori stanno nel bucket privato: si leggono con la chiave segreta
     headers = {**UA, **HEAD} if row.get("source") == "works" else UA
-    for attempt in range(2):
+    original, waits = url == row["image_url"], 0
+    while True:
         try:
+            wait_turn(url)
             r = requests.get(url, headers=headers, timeout=60)
             if r.status_code == 429:
-                time.sleep(8)
+                after = r.headers.get("Retry-After", "")
+                pause = int(after) if after.isdigit() else 10 * (waits + 1)
+                if waits >= 2 or pause > MAX_WAIT:
+                    return row, None, "429"
+                waits += 1
+                time.sleep(pause)
                 continue
             r.raise_for_status()
             im = Image.open(io.BytesIO(r.content))
@@ -148,12 +179,10 @@ def fetch(row: dict):
             im.thumbnail((THUMB, THUMB))
             return row, im, None
         except Exception as e:  # noqa: BLE001 - una miniatura mancante non ferma il lavoro
-            err = f"{type(e).__name__}: {str(e)[:80]}"
-            if url != row["image_url"] and attempt == 0:
-                url = row["image_url"]  # la misura piccola non c'è: si prova l'originale
+            if not original:
+                url, original = row["image_url"], True  # la misura piccola non c'è: si prova l'originale
                 continue
-            return row, None, err
-    return row, None, "429"
+            return row, None, f"{type(e).__name__}: {str(e)[:80]}"
 
 
 # ---- modello ---------------------------------------------------------------------------------------------
@@ -180,7 +209,7 @@ def main():
         aes_t = model.encode_text(tok(fit + avoid)).float()
         aes_t /= aes_t.norm(dim=-1, keepdim=True)
 
-    done = failed = 0
+    done = failed = throttled = 0
     after = ""
     while True:
         if time.time() - t0 > BUDGET_S:
@@ -194,7 +223,9 @@ def main():
         with ThreadPoolExecutor(THREADS) as ex:
             got = list(ex.map(fetch, rows))
         ok = [(r, im) for r, im, e in got if im is not None]
-        bad = [(r, e) for r, im, e in got if im is None]
+        bad = [(r, e) for r, im, e in got if im is None and e != "429"]  # i 429 restano in coda
+        slowed = sum(e == "429" for _, _, e in got)
+        throttled += slowed
         if not ok and len(bad) >= TRIP:
             first = bad[0][1]
             if sum(e[:40] == first[:40] for _, e in bad) >= TRIP:
@@ -230,7 +261,12 @@ def main():
             write(out[i:i + 50])
         done += len(ok); failed += len(bad)
         el = time.time() - t0
-        log(f"{SOURCE or 'all'}: {done} done, {failed} failed, {done / max(el, 1):.1f} img/s, last id {after}")
+        log(f"{SOURCE or 'all'}: {done} done, {failed} failed, {throttled} left for later (429), {done / max(el, 1):.1f} img/s, last id {after}")
+        if slowed >= TRIP:  # il server ci sta frenando: ci si ferma, il resto si fa al prossimo giro
+            print(f"::warning::{SOURCE or 'all'}: stopped by rate limit, {slowed} images of the last page left in the queue", flush=True)
+            if not done:
+                sys.exit(2)  # nemmeno un'immagine: deve risultare come errore
+            break
         if LIMIT and done >= LIMIT:
             break
     log(f"finished: {done} embedded, {failed} failed, {round(time.time() - t0)} s")
