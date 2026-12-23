@@ -11,6 +11,7 @@ Un'immagine che non si scarica viene segnata con embed_model = 'failed:<motivo>'
 (si può azzerare a mano per riprovare).
 """
 
+import contextlib
 import io
 import json
 import os
@@ -138,6 +139,21 @@ def small(src: str) -> str:
 
 _slot: dict[str, float] = {}
 _lock = threading.Lock()
+# La regola per i robot di Wikimedia chiede una connessione alla volta (wikitech.wikimedia.org/wiki/Robot_policy).
+_single = {h: threading.Lock() for h in ("upload.wikimedia.org", "thumb.wikimedia.org")}
+_told: set[str] = set()
+
+
+def get(url: str, headers: dict):
+    """requests.get con il ritmo del server; al primo 429 di ogni server scrive nel log il motivo che dà."""
+    host = urlsplit(url).netloc
+    with _single.get(host) or contextlib.nullcontext():
+        wait_turn(url)
+        r = requests.get(url, headers=headers, timeout=60)
+    if r.status_code == 429 and host not in _told:
+        _told.add(host)
+        log(f"429 from {host}, retry-after={r.headers.get('Retry-After')}: {r.text[-400:]!r}")
+    return r
 
 
 def wait_turn(url: str):
@@ -162,8 +178,7 @@ def fetch(row: dict):
     original, waits = url == row["image_url"], 0
     while True:
         try:
-            wait_turn(url)
-            r = requests.get(url, headers=headers, timeout=60)
+            r = get(url, headers)
             if r.status_code == 429:
                 after = r.headers.get("Retry-After", "")
                 pause = int(after) if after.isdigit() else 10 * (waits + 1)
